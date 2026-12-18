@@ -1,36 +1,92 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Резюме встречи
 
-## Getting Started
+Веб-приложение для быстрого анализа текстовых расшифровок встреч. Пользователь вставляет текст разговора и получает структурированный результат: краткое резюме и список задач (с ответственными и сроками только там, где они явно указаны в тексте).
 
-First, run the development server:
+- **Демо:** https://meeting-summary-xi.vercel.app/
+- **Репозиторий:** https://github.com/plmbdf/meeting-summary.git
+
+## Возможности
+
+- Ввод расшифровки встречи со счётчиком символов и кнопкой быстрой вставки примера.
+- Валидация на клиенте и сервере: пустой текст или строка из одних пробелов отклоняются без обращения к LLM.
+- Индикатор загрузки и блокировка повторной отправки на время выполнения запроса.
+- Два отдельных блока результата: **«Резюме встречи»** и **«Задачи»**.
+- Явное сообщение, если на встрече не обсуждались конкретные задачи.
+- Строгое соблюдение фактов: ответственный и срок выводятся только если они прямо названы для задачи в тексте (общая дата релиза не приписывается отдельным задачам).
+- Обработка ошибок: при сбое пользователь видит понятное сообщение и кнопку **«Повторить»**, при этом введённый текст сохраняется.
+
+## Стек
+
+- **Framework:** Next.js (App Router, TypeScript)
+- **Стили:** Tailwind CSS
+- **LLM API:** OpenAI Responses API (`gpt-4o-mini` по умолчанию, структурированный вывод через `json_schema`)
+- **Хостинг:** Vercel
+
+## Переменные окружения
+
+Создайте файл `.env.local` в корне проекта (можно скопировать из `.env.example`):
+
+| Переменная | Обязательная | Описание |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | Да | API-ключ OpenAI (используется только на сервере). |
+| `OPENAI_MODEL` | Нет | Идентификатор модели. По умолчанию используется `gpt-4o-mini`. |
+
+## Локальный запуск
+
+1. Клонируйте репозиторий и перейдите в папку проекта:
+
+   ```bash
+   git clone https://github.com/plmbdf/meeting-summary.git
+   cd meeting-summary
+   ```
+
+2. Установите зависимости:
+
+   ```bash
+   npm install
+   ```
+
+3. Создайте `.env.local` и укажите свой `OPENAI_API_KEY`:
+
+   ```bash
+   cp .env.example .env.local
+   ```
+
+   *(На Windows в PowerShell: `Copy-Item .env.example .env.local`)*
+
+4. Запустите сервер разработки:
+
+   ```bash
+   npm run dev
+   ```
+
+5. Откройте [http://localhost:3000] в браузере.
+
+Для проверки продакшн-сборки:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run build
+npm run start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Технические решения
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Разделение клиента и сервера.** Все обращения к OpenAI выполняются исключительно в Route Handler (`src/app/api/summarize/route.ts`), поэтому API-ключ никогда не попадает в браузер.
+- **Структурированный ответ (JSON Schema).** Используется `strict: true` для предсказуемого формата `{ summary, hasTasks, tasks[] }` — UI не зависит от парсинга свободного текста или markdown-разметки.
+- **Защита от лишней нагрузки и зависаний.** На сервере заданы лимит длины входа (`20 000` символов) и таймаут запроса (`30` секунд через `AbortController`).
+- **Работа без тяжёлого SDK.** Запрос выполняется через стандартный `fetch`, что уменьшает размер зависимостей и упрощает поддержку.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Ограничения текущей версии
 
-## Learn More
+- **Нет rate limiting:** в текущей версии отсутствует ограничение количества запросов с одного IP.
+- **Без истории и хранения данных:** результаты не сохраняются в БД и сбрасываются при перезагрузке страницы.
+- **Одноразовая обработка без чанкинга:** тексты длиннее `20 000` символов отклоняются целиком.
+- **Зависимость от доступности и баланса внешнего API:** при ошибке провайдера или исчерпании квоты пользователь получает общее сообщение об ошибке.
 
-To learn more about Next.js, take a look at the following resources:
+## Что бы я улучшил, будь больше времени
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Добавил бы rate limiting (например, через Upstash Redis / Vercel KV), чтобы защитить API-ключ на публичном стенде.
+- Реализовал бы разбиение длинных расшифровок на фрагменты (chunking) с итоговой агрегацией резюме и задач.
+- Добавил бы историю обработок (в `localStorage` или БД) и экспорт результата в Markdown / Notion / Jira.
+- Написал бы автоматические тесты (unit-тесты для валидации и нормализации ответа API, e2e-сценарии для основных состояний интерфейса).
+- Вынес бы провайдер LLM за общий интерфейс, чтобы легко переключаться между OpenAI, Anthropic и DeepSeek через переменные окружения.
