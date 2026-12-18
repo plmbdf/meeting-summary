@@ -102,6 +102,8 @@ export async function POST(req: Request) {
     });
 
     if (!response.ok) {
+      const errorText = await response.text();
+      console.error("OpenAI API error:", response.status, errorText);
       return NextResponse.json(
         { error: "Не удалось обработать встречу. Попробуйте ещё раз." },
         { status: 502 }
